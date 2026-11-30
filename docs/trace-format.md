@@ -1,4 +1,4 @@
-# Trace contract (schema 1)
+# Trace contract (schemas 1 and 2)
 
 One JSON file per trace ID (`[A-Za-z0-9][A-Za-z0-9_-]{0,79}`). IDs are immutable on publication; write another ID to record another run. `status=complete` means the recorder context returned without a propagated exception, not that a training step succeeded scientifically. `failed` includes exception type only. Unfinished calls and warnings may occur even in complete traces.
 
@@ -13,3 +13,18 @@ One JSON file per trace ID (`[A-Za-z0-9][A-Za-z0-9_-]{0,79}`). IDs are immutable
 Limits: 16 MiB per file; 20,000 records per section; maximum 5,000 events (default 1,000), 64 tensor descriptions per input/output (default 16), 1M elements per gradient (default 1M), 4M total selected objective-target elements per probe; max 8 objectives and 32 targets. Large parameter gradients are skipped rather than copied. A trace can exceed the file-size cap: reduce limits, use a smaller debug batch, or narrow the model. Publication requires a filesystem supporting hard links (APFS, NTFS, common Linux filesystems). Use a local disk, not an untested sync/network filesystem.
 
 Comparison matches `(module, occurrence)` for events; it is not graph isomorphism or an alignment of semantically different models. Timing excluded from comparison. No tolerance is applied; agents should assess practical magnitude. Repeated calls to snapshot or probe replace their previous sections. Read tools return `total`, `offset`, `items`, `next_offset`; default 20 rows, max 100. Item payload budget ~24 KB; MCP response capped at 32 KB JSON before protocol wrapping. A single oversized row is marked omitted. CLI does not enforce outer MCP budget. Validate the current trace ID and status before drawing conclusions.
+
+
+## Schema 2: optional operator observation
+
+Default recording still emits schema 1. Set `operator_trace=True` to emit schema 2. Both versions retain the module/parameter/gradient/warning sections described above. The v0.3 reader accepts both; older v0.2.1 readers reject schema 2, not silently downgrade it.
+
+- `metadata.operator_trace`: `backend="torch_dispatch_mode"`, `scope="hooked_module_calls"`, `status` (complete or partial), `stop_reason` (null or warning code), `operator_limit`, `identity_limit`, `reference_limit`. Complete is a capture status, not a completeness proof.
+- `operators`: sequence of operator records in dispatch entry/return order on one thread; `id` starts at 1 and is contiguous, `name` is the observed overload, `scope_id` identifies an outermost hooked call, `module` is canonical name, `module_event_id` is the tracked module event or null if unavailable, `inputs`, `outputs`, `writes` (unique tensor IDs from declared mutable arguments), `write_storage_ids` (known storage groups before/after those writes), and `status` (returned, failed, truncated). A failed row has `exception_type`, failed/truncated terminal rows have no successful outputs/writes.
+- Tensor references include `path` (positional tree path; input `$.0` positional args, `$.1` kwargs; mapping values enumerated without keys), `tensor_id`, `storage_id` (nullable), `producer_id` (nullable prior observed output or current op on output), `mutation_id` (nullable latest declared write), plus the available metadata at the dispatch boundary. Tensor values and scalar argument values are omitted.
+- `tensors`: trace-local identity registry, with contiguous `id`, `first_operator_id`, `first_direction` (input/output). Identity and storage IDs are separate namespaces. Storage is best-effort and can change; compare refs, not a global storage per tensor.
+- Provenance resets at every new scope; tensor identity does not. An input with no producer is external or unobserved for that scope. Input dependencies point strictly backward; outputs point to the current operation. The dataflow read tool derives `producer`, `mutation` and `possible_alias_mutation` edges per input path. A declared mutation can be metadata-only, non-overlapping across views, or have unknown actual effects.
+
+Operator limits: 1–5,000 operators (default 1,000); 1–20,000 distinct tensor identities and separately storage identities (default 10,000 each); 1–64 input and output references per operator (same `max_tensors` setting as module metadata; default 16); bounded nested traversal. On a stop, record the available prefix and warning rather than claiming a complete graph or continuing with stale dependencies. A trace can still exceed the 16 MiB file cap; reduce limits and use a smaller batch. Schema v1 read tools return their normal module/gradient results; new tools return explicit `coverage.status=not_captured` with empty items. Comparisons remain module/parameter/gradient metadata comparisons, not cross-trace operator or identity alignment.
+
+See [operator observation boundaries](operator-tracing.md).

@@ -63,6 +63,40 @@ def main(browser_path=None, screenshot=None):
         page.get_by_role('button', name='Execution', exact=True).click()
         assert '<img src=x onerror=alert(1)>' in page.locator('#main').inner_text()
         assert page.locator('img').count() == 0
+        # Actual operator capture, v1/v2 coexistence and trace-local provenance.
+        import torch
+        from tensorpath import capture_forward
+
+        class AliasModel(torch.nn.Module):
+            def forward(self, x):
+                y = x.clone()
+                v = y.view(2, 2)
+                v.add_(1)
+                return y * 2
+
+        capture_forward(AliasModel(), tmp, "operator_run", args=(torch.ones(4),), operator_trace=True)
+        page.locator('#upload').set_input_files(str(tmp/'operator_run.json'))
+        expect(page.locator("#runs")).to_have_value("operator_run")
+        page.get_by_role('button', name='Show operators for this call').click()
+        expect(page.get_by_label('Module event ID')).to_have_value("1")
+        page.get_by_role('textbox', name='Filter operators').fill('mul')
+        page.get_by_role('button', name='Operator 4: aten.mul.Tensor', exact=True).click()
+        assert 'possible alias mutation' in page.locator('#detail').inner_text()
+        assert 'T2' in page.locator('#detail').inner_text()
+        page.get_by_role('button', name='Go to operator 3', exact=True).first.click()
+        assert 'aten.add_.Tensor' in page.locator('#detail').inner_text()
+        assert 'Writes' in page.locator('#detail').inner_text()
+        page.locator('#runs').select_option('healthy')
+        assert 'not captured' in page.locator('#main').inner_text().lower()
+        # V2 malformed upload must be rejected without replacing the current run.
+        d = json.loads((tmp/'operator_run.json').read_text())
+        d["trace_id"] = "invalid_operator"
+        d["operators"][0]["inputs"][0]["tensor_id"] = 99999
+        malformed = tmp/'invalid_operator.json'
+        malformed.write_text(json.dumps(d))
+        page.locator('#upload').set_input_files(str(malformed))
+        expect(page.locator("#error")).to_contain_text("Invalid operator trace")
+        expect(page.locator("#runs")).to_have_value("healthy")
         invalid = tmp/'bad.json'; invalid.write_text('{}')
         page.locator('#upload').set_input_files(str(invalid))
         expect(page.locator("#error")).to_contain_text("Invalid")
@@ -72,7 +106,7 @@ def main(browser_path=None, screenshot=None):
         page.set_viewport_size({'width': 390, 'height': 844})
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         browser.close()
-    print('Browser smoke: PASS (selection, graph, playback, filter, gradients, compare, input validation, XSS, offline, mobile)')
+    print('Browser smoke: PASS (selection, graph, playback, filter, gradients, compare, v1/v2 operators and aliases, input validation, XSS, offline, mobile)')
 
 
 if __name__ == '__main__':

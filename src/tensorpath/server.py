@@ -38,6 +38,18 @@ def create_server(root, project=None, reports=None):
         return result(a.trace_forward, trace, module, offset, limit)
 
     @server.tool(annotations=annotation)
+    def trace_operators(trace: str, module: str = "", event_id: int | None = None,
+                        operator_id: int | None = None, offset: int = 0, limit: int = 20) -> str:
+        """Read observed eager dispatch operators, optionally filtered by exact module, call event or operator ID. Check coverage."""
+        return result(a.trace_operators, trace, module, event_id, operator_id, offset, limit)
+
+    @server.tool(annotations=annotation)
+    def tensor_dataflow(trace: str, section: str = "edges", tensor_id: int | None = None,
+                        offset: int = 0, limit: int = 20) -> str:
+        """Read trace-local edges, tensors or uses. Producer links are observed; alias mutation is only possible influence."""
+        return result(a.tensor_dataflow, trace, section, tensor_id, offset, limit)
+
+    @server.tool(annotations=annotation)
     def analyze_gradients(trace: str, section: str = "objectives", target: str = "", offset: int = 0, limit: int = 20) -> str:
         """Read objectives, cosines or parameters; optional exact target name."""
         return result(a.analyze_gradients, trace, section, target, offset, limit)

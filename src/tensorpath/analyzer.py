@@ -44,6 +44,65 @@ class Analyzer:
         return {"trace_id": trace, "status": d["status"], "warning_counts": dict(Counter(r["code"] for r in d["warnings"])),
                 "timing": "inclusive host wall time, not GPU kernel latency", **page(rows, offset, limit)}
 
+    @staticmethod
+    def _operator_coverage(data):
+        return (data["metadata"]["operator_trace"] if data["schema_version"] == 2
+                else {"status": "not_captured", "scope": None, "backend": None})
+
+    @staticmethod
+    def _optional_id(value, name):
+        if value is not None and (type(value) is not int or value < 1):
+            raise TraceError(f"{name} must be a positive integer")
+
+    def trace_operators(self, trace, module="", event_id=None, operator_id=None, offset=0, limit=20):
+        self._optional_id(event_id, "event_id")
+        self._optional_id(operator_id, "operator_id")
+        d = self.store.load(trace)
+        rows = [r for r in (d["operators"] if d["schema_version"] == 2 else [])
+                if (not module or r["module"] == module)
+                and (event_id is None or r["module_event_id"] == event_id)
+                and (operator_id is None or r["id"] == operator_id)]
+        return {"trace_id": trace, "status": d["status"], "coverage": self._operator_coverage(d),
+                "note": "Observed eager dispatch within hooked calls, not all kernels or an exact backward graph.",
+                **page(rows, offset, limit)}
+
+    def tensor_dataflow(self, trace, section="edges", tensor_id=None, offset=0, limit=20):
+        self._optional_id(tensor_id, "tensor_id")
+        if section not in ("edges", "tensors", "uses"):
+            raise TraceError("section must be edges, tensors or uses")
+        d = self.store.load(trace)
+        captured = d["schema_version"] == 2
+        operators = d["operators"] if captured else []
+        rows = []
+        if section == "tensors":
+            rows = [r for r in (d["tensors"] if captured else [])
+                    if tensor_id is None or r["id"] == tensor_id]
+        else:
+            writes = {r["id"]: set(r["writes"]) for r in operators}
+            for op in operators:
+                for field, direction in (("inputs", "input"), ("outputs", "output")):
+                    if section == "edges" and direction == "output":
+                        continue
+                    for ref in op[field]:
+                        tid = ref["tensor_id"]
+                        if tensor_id is not None and tid != tensor_id:
+                            continue
+                        if section == "uses":
+                            rows.append({**ref, "operator_id": op["id"], "direction": direction,
+                                         "written_tensor": tid in writes[op["id"]]})
+                        else:
+                            for kind, source in (("producer", ref["producer_id"]), ("mutation", ref["mutation_id"])):
+                                if source is None:
+                                    continue
+                                if kind == "mutation":
+                                    kind = "mutation" if tid in writes[source] else "possible_alias_mutation"
+                                rows.append({"from_operator_id": source, "to_operator_id": op["id"],
+                                             "tensor_id": tid, "input_path": ref["path"], "kind": kind})
+        return {"trace_id": trace, "status": d["status"], "coverage": self._operator_coverage(d),
+                "section": section,
+                "note": "Trace-local IDs; producer is observed object provenance, mutation is a conservative declared write (alias overlap unknown). No edges imply no observed links, not independence.",
+                **page(rows, offset, limit)}
+
     def analyze_gradients(self, trace, section="objectives", target="", offset=0, limit=20):
         d = self.store.load(trace)
         names = {"objectives": "gradients", "cosines": "comparisons", "parameters": "parameters"}

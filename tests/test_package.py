@@ -10,7 +10,8 @@ def test_analyzer_no_torch_import():
 def test_skill_manifest():
     root = Path(__file__).resolve().parents[1] / "skills"
     skills = sorted(root.glob("*/SKILL.md"))
-    assert len(skills) == 10
+    assert len(skills) == 11
+    assert (root / "tensorpath-trace-operators" / "SKILL.md").is_file()
     for path in skills:
         lines = path.read_text(encoding="utf-8").splitlines()
         assert lines[0] == "---" and lines[1] == f"name: {path.parent.name}"

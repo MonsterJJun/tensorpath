@@ -10,7 +10,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="tensorpath")
     parser.add_argument("--root", required=True, help="Directory containing trace JSON files")
     sub = parser.add_subparsers(dest="action", required=True)
-    for name in ("list", "inspect", "forward", "gradients", "diagnose", "compare"):
+    for name in ("list", "inspect", "forward", "gradients", "diagnose", "compare", "operators", "dataflow"):
         p = sub.add_parser(name)
         p.add_argument("--offset", type=int, default=0)
         p.add_argument("--limit", type=int, default=20)
@@ -23,6 +23,13 @@ def main(argv=None):
                 p.add_argument("--section", default="parameters", choices=("parameters", "modules"))
             elif name == "forward":
                 p.add_argument("--module", default="")
+            elif name == "operators":
+                p.add_argument("--module", default="")
+                p.add_argument("--event-id", type=int)
+                p.add_argument("--operator-id", type=int)
+            elif name == "dataflow":
+                p.add_argument("--section", default="edges", choices=("edges", "tensors", "uses"))
+                p.add_argument("--tensor-id", type=int)
             elif name == "gradients":
                 p.add_argument("--section", default="objectives", choices=("objectives", "cosines", "parameters"))
                 p.add_argument("--target", default="")
@@ -59,6 +66,7 @@ def main(argv=None):
             return 0
         a = Analyzer(TraceStore(args.pop("root")))
         method = {"list": a.list_traces, "inspect": a.inspect_model, "forward": a.trace_forward,
+                  "operators": a.trace_operators, "dataflow": a.tensor_dataflow,
                   "gradients": a.analyze_gradients, "diagnose": a.diagnose, "compare": a.compare_traces}[action]
         print(json.dumps(method(**args), ensure_ascii=True, indent=2, allow_nan=False))
         return 0

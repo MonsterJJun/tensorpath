@@ -59,3 +59,16 @@ def test_export_does_not_follow_output_symlink(tmp_path):
     with pytest.raises(FileExistsError):
         export_html(SAMPLES, 'healthy', output=out)
     assert not target.exists()
+
+
+def test_mixed_schema_export(tmp_path):
+    import torch
+    from tensorpath import capture_forward
+    from tensorpath.store import TraceStore
+    d = TraceStore(SAMPLES).load('healthy')
+    save_trace(tmp_path, d)
+    capture_forward(torch.nn.ReLU(), tmp_path, 'ops', args=(torch.ones(2),), operator_trace=True)
+    html = export_html(tmp_path, 'ops', include=['healthy'], output=tmp_path/'mixed.html').read_text()
+    raw = re.search(r'<script id="initial" type="application/json">(.*?)</script>', html, re.S).group(1)
+    assert [row['schema_version'] for row in json.loads(raw)] == [2, 1]
+    assert 'data-tab="operators"' in html
