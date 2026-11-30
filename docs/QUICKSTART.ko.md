@@ -1,4 +1,4 @@
-# Hermes에서 TensorPath v0.2.1 사용하기
+# Hermes에서 TensorPath v0.3.0 사용하기
 
 압축 해제 후 프로젝트 디렉터리에서 다음을 실행합니다. 기존 Hermes와 LM Studio는 그대로 사용합니다. Python 3.10 이상이 필요합니다.
 
@@ -42,6 +42,29 @@ path = capture_forward(model, "/absolute/traces", args=(x,))
 
 Forward-only는 backward나 optimizer.step을 호출하지 않습니다. 다만 사용자 모델 자체의 forward 부작용까지 방지하지는 못합니다. Gradient 분석은 실제 미분 가능한 loss를 구성해 Recorder로 기록합니다. 자세한 예제는 README 및 examples를 참조하세요.
 
+## Operator 및 Tensor Dataflow (선택 기능)
+
+```python
+path = capture_forward(model, "/absolute/traces", "run_ops", args=(x,),
+                       operator_trace=True)
+```
+
+기본값은 기존 schema v1이며, `operator_trace=True`만 schema v2를 기록합니다. 새 분석기는 v1/v2 모두 지원합니다. 기존 trace만 읽어서 operator 관계를 추정하지 않습니다.
+
+Hermes에 다음과 같이 요청할 수 있습니다.
+
+> TensorPath로 run_ops의 실제 연산을 모듈별로 확인하고, Tensor ID와 공유 storage, in-place write에 따른 가능한 alias 영향을 구분해서 HTML로 보여줘.
+
+CLI 확인:
+
+```bash
+tensorpath --root /absolute/traces operators run_ops --limit 10
+tensorpath --root /absolute/traces dataflow run_ops --section edges
+tensorpath --root /absolute/traces visualize run_ops --output operators.html
+```
+
+HTML의 Operators 탭에서 연산과 upstream/downstream 관계를 확인합니다. ID는 한 trace에서만 유효하며, storage 공유가 메모리 영역 중첩을 의미하지 않습니다. 기존 Hermes 설정은 자동 변경되지 않습니다. 업그레이드 시 위 setup 미리보기와 백업 절차를 따르세요.
+
 ## 검증과 제한
 
-`doctor --protocol`은 실제 MCP stdio 연결과 도구 탐색을 검사합니다. Hermes에서의 실제 호출과 모델의 Skill 준수 여부는 별도로 확인해야 합니다. MCP 연결이 불가능하면 CLI로도 분석/시각화할 수 있습니다. PyTorch Eager Module 수준의 기록이며 실제 operator dataflow, 전체 backward graph, MLX 모델의 내부 기록은 미지원입니다.
+`doctor --protocol`은 실제 MCP stdio 연결과 도구 탐색을 검사합니다. Hermes에서의 실제 호출과 모델의 Skill 준수 여부는 별도로 확인해야 합니다. MCP 연결이 불가능하면 CLI로도 분석/시각화할 수 있습니다. PyTorch eager dispatch에서 실제 관측된 연산만 기록하며, module 호출 밖의 연산, 모든 GPU/fused kernel, compiled/distributed 실행, 전체 backward graph, MLX 내부는 보장하지 않습니다. `complete`는 관측 중 중단이 없었다는 뜻이지 전체 계산 그래프를 확보했다는 뜻이 아닙니다. [관측 범위](operator-tracing.md)를 참조하세요.

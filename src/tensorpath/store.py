@@ -46,7 +46,7 @@ def _check(value, depth=0):
 
 
 def validate(data):
-    if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != 1:
+    if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] not in (1, 2):
         raise TraceError("Unsupported trace schema")
     trace_id(data.get("trace_id"))
     if data.get("status") not in ("complete", "failed") or not isinstance(data.get("metadata"), dict):
@@ -72,6 +72,9 @@ def validate(data):
         if type(row["requires_grad"]) is not bool:
             raise TraceError("Invalid requires_grad")
     _check(data)
+    if data["schema_version"] == 2:
+        from .operator_schema import validate_operators
+        validate_operators(data)
     return data
 
 

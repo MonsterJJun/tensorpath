@@ -1,4 +1,25 @@
-# Verification — v0.2.1 preview
+# Verification — v0.3.0 preview (feature branch)
+
+## Executed on 2026-11-30
+
+Base: `43c4f37d1e138b9c54fdc0bc32aae53f0d703ae8` (GitHub main, includes the macOS package-data and cross-platform output-symlink fixes). Before changes: 45 tests passed. Actual tests on macOS arm64 26.7.3, CPU:
+
+| Installed wheel environment | Complete pytest suite |
+|---|---:|
+| Python 3.14.6 / PyTorch 2.15.0 | 66 passed |
+| Python 3.11.13 / PyTorch 2.7.1 | 66 passed |
+| Python 3.11.13 / PyTorch 2.2.2 | 66 passed |
+
+The environments are separate from the user's original TensorPath checkout; the 3.14 environment reuses installed test dependencies, the 3.11 venvs use their respective PyTorch versions. Imports verified from the noneditable wheel. The 3.14 run emits a PyTorch warning for absent NumPy; 2.2.2 emits its existing lazy-module warning. Neither failed the tests.
+
+- Operator regressions: actual data-dependent branch, nested/shared/recursive calls, event limit, repeated and list inputs, multi-output, parameter-independent factories, empty and view storage identity, in-place/out/list writes, storage reassignment, scope resets, foreign-thread attribution guard, weak tensor lifetime, limits, failed capture cleanup, malformed provenance and v1/v2 queries.
+- Standard wheel build + clean venv install with no optional packages, from a directory outside checkout: **PASS**. Found 11 bundled skills and the HTML resource; old and new trace queries and mixed-schema HTML export succeed without importing torch. Setuptools emits inherited license-table and explicit namespace-package-data notices; actual wheel resource checks pass.
+- MCP stdio: **PASS**, both new query tools exercised alongside old tools, including mixed-schema visualization coverage and partial-status reporting. `doctor --protocol`: passed with 10 reported tools. No live Hermes configuration was changed; actual agent selection/skill compliance is not measured here.
+- Browser: **PASS** on local headless Chrome with temporary profile, using the installed wheel and actual trace upload. Includes existing v1 replay/graph/filter/gradients/compare, v2 event filter/operator selection/alias links, malformed v2 rejection, offline request checks and narrow viewport, and existing literal-markup regression.
+- Independent code review: found and fixed thread-local attribution, computed query field precedence, Python/JS coverage-field parity, and storage-write target bounds; regression tests included.
+- CI remains configured for Linux/macOS/Windows × Python 3.10/3.12, with an additional minimum-PyTorch 2.2.2 CPU check. Each matrix job now builds/installs a wheel, exercises the new CLI and MCP doctor; Chromium smoke runs on Ubuntu 3.12. First PR CI run: all four Linux/macOS matrix jobs and the minimum-torch job passed; both Windows jobs exposed default-encoding test reads of UTF-8 HTML. The test reader now specifies UTF-8, without changing export behavior. Review the latest GitHub PR run before merge. No accelerator, compiled/distributed, large-model or real Hermes behavior was claimed tested.
+
+## Historical v0.2.1 verification
 
 ## Executed checks
 

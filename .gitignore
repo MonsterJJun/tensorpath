@@ -11,3 +11,5 @@ traces/
 explorer.html
 tensorpath-explorer.html
 forward_traces/
+
+operator_traces/

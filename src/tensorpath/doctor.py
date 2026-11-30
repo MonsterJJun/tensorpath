@@ -8,7 +8,7 @@ from pathlib import Path
 from . import __version__
 from .store import TraceStore
 
-EXPECTED = {'list_traces','inspect_model','trace_forward','analyze_gradients','diagnose','compare_traces','discover_project','visualize_execution'}
+EXPECTED = {'list_traces','inspect_model','trace_forward','trace_operators','tensor_dataflow','analyze_gradients','diagnose','compare_traces','discover_project','visualize_execution'}
 
 
 def doctor(root, project=None, reports=None, protocol=False):

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tensorpath-local"
-version = "0.2.1"
+version = "0.3.0"
 description = "Evidence-first PyTorch tracing and agent-first MCP analysis"
 readme = "README.md"
 requires-python = ">=3.10"

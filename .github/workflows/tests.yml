@@ -17,12 +17,28 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install ".[record,mcp,test]"
       - run: python -m pytest -q
+      - run: python -m pip wheel --no-deps --wheel-dir dist .
+      - run: python tests/wheel_smoke.py --wheel-dir dist
       - run: python examples/tiny_transformer.py --root traces
       - run: tensorpath --root traces diagnose detached
       - run: python examples/forward_only.py --root forward_traces
+      - run: python examples/operator_trace.py --root operator_traces
+      - run: tensorpath --root operator_traces operators operator_forward --limit 10
+      - run: tensorpath --root operator_traces dataflow operator_forward --section edges
+      - run: tensorpath --root examples/sample_traces doctor --protocol
       - run: tensorpath --root examples/sample_traces visualize healthy --include detached --output explorer.html
       - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
         run: |
           python -m pip install playwright
           python -m playwright install --with-deps chromium
           python tests/browser_smoke.py
+  minimum-torch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - run: python -m pip install torch==2.2.2 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install ".[record,mcp,test]"
+      - run: python -m pytest -q

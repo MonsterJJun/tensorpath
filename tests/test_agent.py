@@ -49,7 +49,7 @@ def test_setup_preview_no_mutation(tmp_path):
     home = home_fixture(tmp_path); root=tmp_path/'traces'
     before=(home/'config.yaml').read_bytes()
     info=setup_hermes(root,agent_home=home,project=tmp_path)
-    assert len(info['skills_to_install'])==10 and not root.exists() and not (home/'skills').exists()
+    assert len(info['skills_to_install'])==11 and not root.exists() and not (home/'skills').exists()
     assert (home/'config.yaml').read_bytes()==before
 
 
@@ -62,7 +62,7 @@ def test_setup_apply_backup_idempotent(tmp_path, monkeypatch):
     assert (Path(info['backup'])/'config.yaml').read_bytes()==before
     updated=(home/'config.yaml').read_text()
     assert '# preserve comment' in updated and 'research_rag' in updated and 'tensorpath.server' in updated
-    assert len(list((home/'skills').glob('*/SKILL.md')))==10
+    assert len(list((home/'skills').glob('*/SKILL.md')))==11
     again=setup_hermes(root,agent_home=home,project=tmp_path,apply=True)
     assert not again['config_changed'] and not again['skills_to_install'] and again['backup'] is None
 
@@ -85,9 +85,9 @@ def test_setup_duplicate_yaml_rejected(tmp_path):
 
 
 def test_doctor_and_skills(tmp_path):
-    assert len(skill_sources())==10
+    assert len(skill_sources())==11
     info=doctor(tmp_path)
-    assert info['protocol']=='not_requested' and info['version']=='0.2.1'
+    assert info['protocol']=='not_requested' and info['version']=='0.3.0'
 
 
 def test_forward_capture_no_parameter_update(tmp_path):
@@ -122,3 +122,22 @@ def test_setup_missing_sdk_no_changes(tmp_path, monkeypatch):
         setup_hermes(root,agent_home=home,apply=True)
     assert not root.exists() and not (home/'skills').exists()
     assert (home/'config.yaml').read_bytes()==before
+
+
+def test_visualize_operator_coverage_mixed_and_legacy(tmp_path):
+    import torch
+    from tensorpath import capture_forward
+    save_trace(tmp_path, sample())
+    model = torch.nn.Sequential(torch.nn.ReLU(), torch.nn.Sigmoid())
+    capture_forward(model, tmp_path, "ops", args=(torch.ones(2),),
+                    operator_trace=True, max_operators=1)
+    agent = AgentTools(tmp_path, reports=tmp_path)
+    legacy = agent.visualize("demo")
+    assert legacy["coverage"] == "module_calls_and_recorded_metadata_not_operator_dataflow"
+    assert legacy["operator_coverage"]["demo"]["status"] == "not_captured"
+    mixed = agent.visualize("ops", ["demo"])
+    assert mixed["coverage"] == "module_calls_and_observed_operator_dataflow"
+    assert mixed["operator_coverage"]["ops"]["status"] == "partial"
+    assert mixed["operator_coverage"]["ops"]["stop_reason"] == "operator_limit_reached"
+    assert mixed["operator_coverage"]["demo"]["status"] == "not_captured"
+    assert Path(mixed["path"]).is_file()
